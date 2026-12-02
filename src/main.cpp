@@ -139,28 +139,83 @@ void writeFloat(uint8_t *frame, size_t offset, float value) {
   memcpy(frame + offset, &value, sizeof(value));
 }
 
-void notifyFrameIfFits(BLECharacteristic *characteristic, uint8_t *frame,
+bool notifyFrameIfFits(BLECharacteristic *characteristic, uint8_t *frame,
                        size_t frameLength, bool *warningLogged) {
   if (characteristic == NULL || pServer == NULL) {
-    return;
+    return false;
   }
 
   for (const auto &peer : pServer->getPeerDevices(false)) {
-    const uint16_t payloadLength = peer.second.mtu - 3;
-    if (frameLength > payloadLength) {
+    if (peer.second.mtu < frameLength + 3) {
       if (!*warningLogged) {
         Serial.print("WARNING: frame needs ");
         Serial.print(frameLength + 3);
         Serial.print(" byte MTU, peer negotiated ");
         Serial.println(peer.second.mtu);
+        Serial.println("Using legacy sensor notifications for this frame");
         *warningLogged = true;
       }
-      return;
+      return false;
     }
   }
 
   characteristic->setValue(frame, frameLength);
   characteristic->notify();
+  return true;
+}
+
+void notifyLegacyGasValues(uint16_t gasMask) {
+  if ((gasMask & (1 << GAS_HCHO)) && hchoCharacteristic != NULL) {
+    hchoCharacteristic->notify();
+  }
+  if ((gasMask & (1 << GAS_CH4)) && ch4Characteristic != NULL) {
+    ch4Characteristic->notify();
+  }
+  if ((gasMask & (1 << GAS_VOC)) && vocCharacteristic != NULL) {
+    vocCharacteristic->notify();
+  }
+  if ((gasMask & (1 << GAS_ODOR)) && odorCharacteristic != NULL) {
+    odorCharacteristic->notify();
+  }
+  if ((gasMask & (1 << GAS_ETOH)) && etohCharacteristic != NULL) {
+    etohCharacteristic->notify();
+  }
+  if ((gasMask & (1 << GAS_H2S)) && h2sCharacteristic != NULL) {
+    h2sCharacteristic->notify();
+  }
+  if ((gasMask & (1 << GAS_NO2)) && no2Characteristic != NULL) {
+    no2Characteristic->notify();
+  }
+  if ((gasMask & (1 << GAS_NH3)) && nh3Characteristic != NULL) {
+    nh3Characteristic->notify();
+  }
+  if ((gasMask & (1 << GAS_CO)) && coCharacteristic != NULL) {
+    coCharacteristic->notify();
+  }
+  if ((gasMask & (1 << GAS_SMOKE)) && smokeCharacteristic != NULL) {
+    smokeCharacteristic->notify();
+  }
+  if ((gasMask & (1 << GAS_H2)) && h2Characteristic != NULL) {
+    h2Characteristic->notify();
+  }
+}
+
+void notifyLegacyEnvValues(uint8_t envMask) {
+  if ((envMask & (1 << 0)) && temperatureCharacteristic != NULL) {
+    temperatureCharacteristic->notify();
+  }
+  if ((envMask & (1 << 1)) && pressureCharacteristic != NULL) {
+    pressureCharacteristic->notify();
+  }
+  if ((envMask & (1 << 2)) && humidityCharacteristic != NULL) {
+    humidityCharacteristic->notify();
+  }
+  if ((envMask & (1 << 3)) && gasCharacteristic != NULL) {
+    gasCharacteristic->notify();
+  }
+  if ((envMask & (1 << 4)) && altitudeCharacteristic != NULL) {
+    altitudeCharacteristic->notify();
+  }
 }
 
 // Board status characteristic: reports which I2C boards were detected at
@@ -619,40 +674,48 @@ void setup() {
   if (boardAvailable(boardAds1)) {
     ch4Characteristic = essService->createCharacteristic(
         BLEUUID((uint16_t)0x2BD1),
-        BLECharacteristic::PROPERTY_READ);
+        BLECharacteristic::PROPERTY_READ | BLECharacteristic::PROPERTY_NOTIFY);
+    setupCCCDDescriptor(ch4Characteristic);
 
     vocCharacteristic = essService->createCharacteristic(
         BLEUUID((uint16_t)0x2BD3),
-        BLECharacteristic::PROPERTY_READ);
+        BLECharacteristic::PROPERTY_READ | BLECharacteristic::PROPERTY_NOTIFY);
+    setupCCCDDescriptor(vocCharacteristic);
 
     // these are for custom characteristics, generated at
     // https://www.uuidgenerator.net/guid (ADS1 sensors)
     hchoCharacteristic = customService->createCharacteristic(
         BLEUUID("6a135b89-f360-4f64-86fc-5a14092034b4"),
-        BLECharacteristic::PROPERTY_READ);
+        BLECharacteristic::PROPERTY_READ | BLECharacteristic::PROPERTY_NOTIFY);
+    setupCCCDDescriptor(hchoCharacteristic);
 
     odorCharacteristic = customService->createCharacteristic(
         BLEUUID("4c28fcb8-d69b-404a-8668-41655d814e7f"),
-        BLECharacteristic::PROPERTY_READ);
+        BLECharacteristic::PROPERTY_READ | BLECharacteristic::PROPERTY_NOTIFY);
+    setupCCCDDescriptor(odorCharacteristic);
   }
 
   if (boardAvailable(boardAds2)) {
 
     nh3Characteristic = essService->createCharacteristic(
         BLEUUID((uint16_t)0x2BCF),
-        BLECharacteristic::PROPERTY_READ);
+        BLECharacteristic::PROPERTY_READ | BLECharacteristic::PROPERTY_NOTIFY);
+    setupCCCDDescriptor(nh3Characteristic);
 
     no2Characteristic = essService->createCharacteristic( // Fixed name
         BLEUUID((uint16_t)0x2BD2),
-        BLECharacteristic::PROPERTY_READ);
+        BLECharacteristic::PROPERTY_READ | BLECharacteristic::PROPERTY_NOTIFY);
+    setupCCCDDescriptor(no2Characteristic);
 
     etohCharacteristic = customService->createCharacteristic(
         BLEUUID("f8156843-6d98-4ba2-8014-1cf03d7dedb8"),
-        BLECharacteristic::PROPERTY_READ);
+        BLECharacteristic::PROPERTY_READ | BLECharacteristic::PROPERTY_NOTIFY);
+    setupCCCDDescriptor(etohCharacteristic);
 
     h2sCharacteristic = customService->createCharacteristic(
         BLEUUID("87dc71bd-29a4-4218-a2a7-83fd2a69cc40"),
-        BLECharacteristic::PROPERTY_READ);
+        BLECharacteristic::PROPERTY_READ | BLECharacteristic::PROPERTY_NOTIFY);
+    setupCCCDDescriptor(h2sCharacteristic);
   }
 
   Serial.print("BoardAds3 (0x4A) present flag: ");
@@ -662,17 +725,20 @@ void setup() {
     Serial.println("Creating CO, Smoke, H2 characteristics...");
     coCharacteristic = customService->createCharacteristic(
         BLEUUID("88f6fa6c-c4e0-4a3d-ba72-f435641251c4"),
-        BLECharacteristic::PROPERTY_READ);
+        BLECharacteristic::PROPERTY_READ | BLECharacteristic::PROPERTY_NOTIFY);
+    setupCCCDDescriptor(coCharacteristic);
     Serial.println("  Created CO characteristic");
 
     smokeCharacteristic = customService->createCharacteristic(
         BLEUUID("cafb955e-6e7b-424b-9e03-6d8d003aa286"),
-        BLECharacteristic::PROPERTY_READ);
+        BLECharacteristic::PROPERTY_READ | BLECharacteristic::PROPERTY_NOTIFY);
+    setupCCCDDescriptor(smokeCharacteristic);
     Serial.println("  Created Smoke characteristic");
 
     h2Characteristic = customService->createCharacteristic(
         BLEUUID("0176655b-0007-4e02-abc1-e9f2d6815f46"),
-        BLECharacteristic::PROPERTY_READ);
+        BLECharacteristic::PROPERTY_READ | BLECharacteristic::PROPERTY_NOTIFY);
+    setupCCCDDescriptor(h2Characteristic);
     Serial.println("  Created H2 characteristic");
   } else {
     Serial.println(
@@ -684,29 +750,34 @@ void setup() {
     // Temperature (ESS standard UUID 0x2A6E)
     temperatureCharacteristic = essService->createCharacteristic(
         BLEUUID((uint16_t)0x2A6E),
-        BLECharacteristic::PROPERTY_READ);
+        BLECharacteristic::PROPERTY_READ | BLECharacteristic::PROPERTY_NOTIFY);
+    setupCCCDDescriptor(temperatureCharacteristic);
     Serial.println("Created Temperature characteristic with NOTIFY property");
 
     // Pressure (ESS standard UUID 0x2A6D)
     pressureCharacteristic = essService->createCharacteristic(
         BLEUUID((uint16_t)0x2A6D),
-        BLECharacteristic::PROPERTY_READ);
+        BLECharacteristic::PROPERTY_READ | BLECharacteristic::PROPERTY_NOTIFY);
+    setupCCCDDescriptor(pressureCharacteristic);
     Serial.println("Created Pressure characteristic with NOTIFY property");
 
     // Humidity (ESS standard UUID 0x2A6F)
     humidityCharacteristic = essService->createCharacteristic(
         BLEUUID((uint16_t)0x2A6F),
-        BLECharacteristic::PROPERTY_READ);
+        BLECharacteristic::PROPERTY_READ | BLECharacteristic::PROPERTY_NOTIFY);
+    setupCCCDDescriptor(humidityCharacteristic);
 
     // Altitude (ESS standard UUID 0x2A69)
     altitudeCharacteristic = essService->createCharacteristic(
         BLEUUID((uint16_t)0x2A69),
-        BLECharacteristic::PROPERTY_READ);
+        BLECharacteristic::PROPERTY_READ | BLECharacteristic::PROPERTY_NOTIFY);
+    setupCCCDDescriptor(altitudeCharacteristic);
 
     // Gas resistance (custom UUID)
     gasCharacteristic = customService->createCharacteristic(
         BLEUUID("5b0e3c0b-1a44-4b76-82ee-8c2adc2dd8e9"),
-        BLECharacteristic::PROPERTY_READ);
+        BLECharacteristic::PROPERTY_READ | BLECharacteristic::PROPERTY_NOTIFY);
+    setupCCCDDescriptor(gasCharacteristic);
   }
 
   // Create time synchronization characteristic (always available)
@@ -1085,8 +1156,10 @@ void loop() {
     for (uint8_t i = 0; i < GAS_SLOT_COUNT; i++) {
       writeFloat(gasFrame, 10 + (i * sizeof(float)), gasValues[i]);
     }
-    notifyFrameIfFits(gasFrameCharacteristic, gasFrame, sizeof(gasFrame),
-                      &gasMtuWarningLogged);
+    if (!notifyFrameIfFits(gasFrameCharacteristic, gasFrame, sizeof(gasFrame),
+                           &gasMtuWarningLogged)) {
+      notifyLegacyGasValues(gasMask);
+    }
 
     uint8_t envFrame[ENV_FRAME_LENGTH];
     writeFrameHeader(envFrame, frameFlags, cycle, timestamp);
@@ -1094,8 +1167,10 @@ void loop() {
     for (uint8_t i = 0; i < ENV_VALUE_COUNT; i++) {
       writeFloat(envFrame, 9 + (i * sizeof(float)), envValues[i]);
     }
-    notifyFrameIfFits(envFrameCharacteristic, envFrame, sizeof(envFrame),
-                      &envMtuWarningLogged);
+    if (!notifyFrameIfFits(envFrameCharacteristic, envFrame, sizeof(envFrame),
+                           &envMtuWarningLogged)) {
+      notifyLegacyEnvValues(envMask);
+    }
 
     delay(5000);
   }
