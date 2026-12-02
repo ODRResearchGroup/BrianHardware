@@ -128,12 +128,14 @@ See the hardware docs in [`hardware/`](./hardware):
   `c2d7a8e1-7f34-4d6b-9a02-1b5e8c4f6d70` — fixed 29-byte binary frame with the
   same header, followed by a `u8` presence mask and float32 values in this
   order: temperature (C), pressure (hPa), humidity (%), BME680 gas resistance
-  (ohms), and altitude (m). Gas and environmental frames from one cycle share
-  the same cycle counter.
+  (ohms), and altitude (m). The gas frame requires a negotiated MTU of at least
+  61 bytes; when that is unavailable, the device sends the legacy per-sensor
+  notifications instead. Gas and environmental frames from one cycle share the
+  same cycle counter.
 - Battery remains on the standard Battery Service (`0x180F` / `0x2A19`) and
   notifies only when the percentage changes. Board status remains the
   read-only characteristic below. Legacy per-sensor characteristics remain
-  readable for transition compatibility but no longer notify.
+  readable and notify as the low-MTU fallback.
 - Time sync characteristic (write): `a1b2c3d4-e5f6-4a5b-8c9d-0e1f2a3b4c5d`
 - Board status characteristic (read, custom service): `407fd299-d6ed-45ed-ab21-437f101c8acd` — 1-byte bitmask, bit 0/1/2 = ADS1/ADS2/ADS3 detected, bit 3 = BME680 detected, captured once at boot
 
